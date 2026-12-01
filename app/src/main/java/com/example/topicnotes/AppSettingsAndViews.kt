@@ -276,7 +276,6 @@ fun CarouselCategoriesHeader(
             }
         }
 
-        // Круговая карусель подкатегорий
         if (currentTopic != null) {
             Row(
                 modifier = Modifier
@@ -373,7 +372,6 @@ fun TilesCategoriesHeader(
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Сетка плиток тем (по 3 в ряд)
         topics.chunked(3).forEach { rowTopics ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -430,7 +428,6 @@ fun TilesCategoriesHeader(
             }
         }
 
-        // Плитки подкатегорий
         if (currentTopic != null) {
             Row(
                 modifier = Modifier
@@ -502,13 +499,17 @@ fun FlowchartNodeConnector(accent: Color) {
 fun SettingsDialog(
     currentPrefs: AppPreferences,
     onDismiss: () -> Unit,
-    onSave: (AppPreferences) -> Unit
+    onSave: (AppPreferences) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onLockConfigChanged: () -> Unit
-)
 ) {
+    val context = LocalContext.current
     var draftPrefs by remember(currentPrefs) { mutableStateOf(currentPrefs) }
+    var lockConfig by remember { mutableStateOf(AppLockManager.getConfig(context)) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinStatus by remember { mutableStateOf<String?>(null) }
+    val biometricAvailable = remember { AppLockManager.canUseBiometric(context) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -517,7 +518,7 @@ fun SettingsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 440.dp)
+                    .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -664,6 +665,152 @@ fun SettingsDialog(
                             )
                             Text(opt.title)
                         }
+                    }
+                }
+
+                // Безопасность: PIN-код и биометрия
+                Text("Безопасность", fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (lockConfig.isPinEnabled) "PIN-код установлен" else "PIN-код не задан",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        OutlinedTextField(
+                            value = pinInput,
+                            onValueChange = { raw ->
+                                pinInput = raw.filter { it.isDigit() }.take(6)
+                                pinStatus = null
+                            },
+                            label = { Text("Новый PIN (4–6 цифр)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (pinInput.length in 4..6) {
+                                        AppLockManager.setPin(context, pinInput)
+                                        lockConfig = AppLockManager.getConfig(context)
+                                        pinInput = ""
+                                        pinStatus = "PIN-код сохранён"
+                                        onLockConfigChanged()
+                                    } else {
+                                        pinStatus = "Введите от 4 до 6 цифр"
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (lockConfig.isPinEnabled) "Сменить PIN" else "Задать PIN")
+                            }
+
+                            if (lockConfig.isPinEnabled) {
+                                OutlinedButton(
+                                    onClick = {
+                                        AppLockManager.clearPin(context)
+                                        lockConfig = AppLockManager.getConfig(context)
+                                        pinInput = ""
+                                        pinStatus = "PIN-код отключён"
+                                        onLockConfigChanged()
+                                    }
+                                ) {
+                                    Text("Отключить")
+                                }
+                            }
+                        }
+
+                        if (pinStatus != null) {
+                            Text(
+                                text = pinStatus!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        if (lockConfig.isPinEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Вход по биометрии", fontWeight = FontWeight.Medium)
+                                    Text(
+                                        if (biometricAvailable) "Отпечаток пальца или разблокировка лицом"
+                                        else "Биометрия недоступна на этом устройстве",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Switch(
+                                    checked = lockConfig.isBiometricEnabled,
+                                    enabled = biometricAvailable,
+                                    onCheckedChange = { checked ->
+                                        AppLockManager.setBiometricEnabled(context, checked)
+                                        lockConfig = AppLockManager.getConfig(context)
+                                        onLockConfigChanged()
+                                    }
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Блокировать при сворачивании", fontWeight = FontWeight.Medium)
+                                    Text(
+                                        "Запрашивать вход при возврате из других приложений",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Switch(
+                                    checked = lockConfig.lockOnBackground,
+                                    onCheckedChange = { checked ->
+                                        AppLockManager.setLockOnBackground(context, checked)
+                                        lockConfig = AppLockManager.getConfig(context)
+                                        onLockConfigChanged()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Резервное копирование и восстановление
+                Text("Резервная копия данных", fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onExportBackup,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Экспорт ZIP", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onImportBackup,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Импорт ZIP", maxLines = 1)
                     }
                 }
             }
