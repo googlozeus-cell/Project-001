@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -346,6 +347,33 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NoteTextWithKoloboks(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val tokens = remember(text) {
+        text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        tokens.forEach { token ->
+            val kolobok = QipSmilesCatalog.findByCode(token)
+            if (kolobok != null) {
+                QipKolobokIcon(mood = kolobok.mood, size = 24.dp, animated = true)
+            } else {
+                Text(text = token, style = style, color = color)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopicNotesScreen(storageFile: File) {
@@ -361,14 +389,12 @@ fun TopicNotesScreen(storageFile: File) {
     val currentSub = currentTopic?.subcategories?.find { it.id == selectedSubId }
         ?: currentTopic?.subcategories?.firstOrNull()
 
-    // Состояния нижнего поля ввода с автовосстановлением черновика
     var noteText by remember { mutableStateOf("") }
     var draftReminder by remember { mutableStateOf<Long?>(null) }
     var draftNoteImage by remember { mutableStateOf<String?>(null) }
     var showQipPanel by remember { mutableStateOf(false) }
     var smilesRefreshTrigger by remember { mutableIntStateOf(0) }
 
-    // При смене подкатегории подгружаем сохранённый черновик
     LaunchedEffect(currentSub?.id) {
         val subId = currentSub?.id ?: ""
         val (savedText, savedImg, savedRem) = DraftStorage.loadDraft(context, subId)
@@ -377,7 +403,6 @@ fun TopicNotesScreen(storageFile: File) {
         draftReminder = savedRem
     }
 
-    // Мгновенное автосохранение черновика при любом изменении
     LaunchedEffect(noteText, draftNoteImage, draftReminder, currentSub?.id) {
         val subId = currentSub?.id ?: return@LaunchedEffect
         if (noteText.isEmpty() && draftNoteImage == null && draftReminder == null) {
@@ -492,7 +517,6 @@ fun TopicNotesScreen(storageFile: File) {
                     }
                 )
 
-                // Компактная лента тем
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -536,7 +560,6 @@ fun TopicNotesScreen(storageFile: File) {
                     }
                 }
 
-                // Компактная лента подкатегорий
                 if (currentTopic != null) {
                     Row(
                         modifier = Modifier
@@ -608,7 +631,7 @@ fun TopicNotesScreen(storageFile: File) {
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // Панель QIP-смайлов (первые 10 — самые частые)
+                        // Панель настоящих QIP-колобков (первые 10 — самые частые)
                         if (showQipPanel) {
                             Column(
                                 modifier = Modifier
@@ -617,38 +640,46 @@ fun TopicNotesScreen(storageFile: File) {
                                         MaterialTheme.colorScheme.surfaceContainerHighest,
                                         RoundedCornerShape(10.dp)
                                     )
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    "Частые смайлы (первые 10) и каталог QIP:",
+                                    "Частые колобки QIP (первые 10) и весь набор:",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
                                 )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     orderedSmiles.forEach { smile ->
-                                        TextButton(
-                                            onClick = {
-                                                noteText += "${smile.emoji} "
-                                                QipSmilesCatalog.recordUsage(context, smile.emoji)
-                                                smilesRefreshTrigger++
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                            modifier = Modifier.defaultMinSize(minWidth = 38.dp, minHeight = 38.dp)
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    val prefix = if (noteText.isNotEmpty() && !noteText.endsWith(" ")) " " else ""
+                                                    noteText += "$prefix${smile.code} "
+                                                    QipSmilesCatalog.recordUsage(context, smile.code)
+                                                    smilesRefreshTrigger++
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
                                         ) {
-                                            Text(smile.emoji, fontSize = 22.sp)
+                                            QipKolobokIcon(mood = smile.mood, size = 30.dp, animated = true)
+                                            Text(
+                                                text = smile.title,
+                                                fontSize = 9.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Компактная плашка прикреплённого фото или напоминания в черновике
                         if (draftNoteImage != null || draftReminder != null) {
                             Row(
                                 modifier = Modifier
@@ -721,7 +752,6 @@ fun TopicNotesScreen(storageFile: File) {
                             }
                         }
 
-                        // Облегчённая нижняя строка ввода (как в мессенджере)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Bottom,
@@ -731,7 +761,7 @@ fun TopicNotesScreen(storageFile: File) {
                                 onClick = { showQipPanel = !showQipPanel },
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Text("😊", fontSize = 22.sp)
+                                QipKolobokIcon(mood = KolobokMood.SMILE, size = 26.dp, animated = false)
                             }
 
                             OutlinedTextField(
@@ -881,7 +911,7 @@ fun TopicNotesScreen(storageFile: File) {
                                             },
                                             modifier = Modifier.size(24.dp)
                                         )
-                                        Text(
+                                        NoteTextWithKoloboks(
                                             text = note.text,
                                             style = MaterialTheme.typography.bodyLarge.copy(
                                                 textDecoration = if (note.isDone) TextDecoration.LineThrough else TextDecoration.None
@@ -998,7 +1028,6 @@ fun TopicNotesScreen(storageFile: File) {
         }
     }
 
-    // Полноэкранный просмотр фото
     if (fullscreenImageName != null) {
         val fullBmp = remember(fullscreenImageName) {
             LocalMediaStorage.loadImageBitmap(context, fullscreenImageName)
