@@ -503,6 +503,10 @@ fun SettingsDialog(
     currentPrefs: AppPreferences,
     onDismiss: () -> Unit,
     onSave: (AppPreferences) -> Unit
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onLockConfigChanged: () -> Unit
+)
 ) {
     var draftPrefs by remember(currentPrefs) { mutableStateOf(currentPrefs) }
 
