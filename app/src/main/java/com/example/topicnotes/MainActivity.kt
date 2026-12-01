@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
@@ -105,6 +106,44 @@ data class Topic(
     val imageFileName: String? = null,
     val subcategories: List<Subcategory>
 )
+
+object DraftStorage {
+    private const val PREFS_NAME = "notes_live_drafts"
+
+    fun saveDraft(context: Context, subId: String, text: String, imageName: String?, reminder: Long?) {
+        if (subId.isBlank()) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val obj = JSONObject().apply {
+            put("text", text)
+            if (imageName != null) put("img", imageName)
+            if (reminder != null) put("rem", reminder)
+        }
+        prefs.edit().putString("draft_$subId", obj.toString()).apply()
+    }
+
+    fun loadDraft(context: Context, subId: String): Triple<String, String?, Long?> {
+        if (subId.isBlank()) return Triple("", null, null)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString("draft_$subId", null) ?: return Triple("", null, null)
+        return try {
+            val obj = JSONObject(raw)
+            val text = obj.optString("text", "")
+            val img = if (obj.has("img") && !obj.isNull("img")) obj.optString("img") else null
+            val rem = if (obj.has("rem") && !obj.isNull("rem")) obj.optLong("rem") else null
+            Triple(text, img, rem)
+        } catch (_: Exception) {
+            Triple("", null, null)
+        }
+    }
+
+    fun clearDraft(context: Context, subId: String) {
+        if (subId.isBlank()) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove("draft_$subId")
+            .apply()
+    }
+}
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -322,10 +361,35 @@ fun TopicNotesScreen(storageFile: File) {
     val currentSub = currentTopic?.subcategories?.find { it.id == selectedSubId }
         ?: currentTopic?.subcategories?.firstOrNull()
 
+    // Состояния нижнего поля ввода с автовосстановлением черновика
     var noteText by remember { mutableStateOf("") }
     var draftReminder by remember { mutableStateOf<Long?>(null) }
     var draftNoteImage by remember { mutableStateOf<String?>(null) }
     var showQipPanel by remember { mutableStateOf(false) }
+    var smilesRefreshTrigger by remember { mutableIntStateOf(0) }
+
+    // При смене подкатегории подгружаем сохранённый черновик
+    LaunchedEffect(currentSub?.id) {
+        val subId = currentSub?.id ?: ""
+        val (savedText, savedImg, savedRem) = DraftStorage.loadDraft(context, subId)
+        noteText = savedText
+        draftNoteImage = savedImg
+        draftReminder = savedRem
+    }
+
+    // Мгновенное автосохранение черновика при любом изменении
+    LaunchedEffect(noteText, draftNoteImage, draftReminder, currentSub?.id) {
+        val subId = currentSub?.id ?: return@LaunchedEffect
+        if (noteText.isEmpty() && draftNoteImage == null && draftReminder == null) {
+            DraftStorage.clearDraft(context, subId)
+        } else {
+            DraftStorage.saveDraft(context, subId, noteText, draftNoteImage, draftReminder)
+        }
+    }
+
+    val orderedSmiles = remember(smilesRefreshTrigger) {
+        QipSmilesCatalog.getOrderedSmiles(context)
+    }
 
     var showAddTopicDialog by remember { mutableStateOf(false) }
     var editingTopic by remember { mutableStateOf<Topic?>(null) }
@@ -388,321 +452,395 @@ fun TopicNotesScreen(storageFile: File) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Мои заметки", fontWeight = FontWeight.SemiBold)
-                        if (currentTopic != null && currentSub != null) {
-                            Text(
-                                "${currentTopic.title} / ${currentSub.name}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (currentTopic != null) {
-                        IconButton(onClick = { editingTopic = currentTopic }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Изменить тему")
-                        }
-                        IconButton(onClick = { topicToDelete = currentTopic }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить тему")
-                        }
-                    }
-                    IconButton(onClick = { showAddTopicDialog = true }) {
-                        Icon(Icons.Default.CreateNewFolder, contentDescription = "Новая тема")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Темы", style = MaterialTheme.typography.labelLarge)
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .background(MaterialTheme.colorScheme.surface)
             ) {
-                topics.forEach { topic ->
-                    val isSelected = topic.id == currentTopic?.id
-                    val topicBmp = remember(topic.imageFileName) {
-                        LocalMediaStorage.loadImageBitmap(context, topic.imageFileName)
-                    }
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            selectedTopicId = topic.id
-                            selectedSubId = topic.subcategories.firstOrNull()?.id ?: ""
-                        },
-                        label = { Text(topic.title) },
-                        leadingIcon = {
-                            if (topicBmp != null) {
-                                Image(
-                                    bitmap = topicBmp,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = topic.iconType.toImageVector(),
-                                    contentDescription = null,
-                                    tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else topic.iconType.accent,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Мои заметки", fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            if (noteText.isNotEmpty() || draftNoteImage != null) {
+                                Spacer(Modifier.width(8.dp))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        "черновик сохранён",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
                         }
-                    )
-                }
-            }
-
-            if (currentTopic != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Подкатегории", style = MaterialTheme.typography.labelLarge)
-                    Row {
-                        if (currentSub != null) {
-                            IconButton(onClick = { editingSub = currentSub }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Изменить подкатегорию", modifier = Modifier.size(18.dp))
+                    },
+                    actions = {
+                        if (currentTopic != null) {
+                            IconButton(onClick = { editingTopic = currentTopic }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Изменить тему", modifier = Modifier.size(20.dp))
                             }
-                            IconButton(onClick = { subToDelete = currentSub }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить подкатегорию", modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { topicToDelete = currentTopic }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить тему", modifier = Modifier.size(20.dp))
                             }
                         }
-                        TextButton(onClick = { showAddSubDialog = true }) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Подкатегория")
+                        IconButton(onClick = { showAddTopicDialog = true }) {
+                            Icon(Icons.Default.CreateNewFolder, contentDescription = "Новая тема", modifier = Modifier.size(22.dp))
                         }
                     }
-                }
+                )
 
+                // Компактная лента тем
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    currentTopic.subcategories.forEach { sub ->
-                        val subBmp = remember(sub.imageFileName) {
-                            LocalMediaStorage.loadImageBitmap(context, sub.imageFileName)
+                    topics.forEach { topic ->
+                        val isSelected = topic.id == currentTopic?.id
+                        val topicBmp = remember(topic.imageFileName) {
+                            LocalMediaStorage.loadImageBitmap(context, topic.imageFileName)
                         }
                         FilterChip(
-                            selected = sub.id == currentSub?.id,
-                            onClick = { selectedSubId = sub.id },
-                            label = { Text("${sub.name} (${sub.notes.size})") },
-                            leadingIcon = if (subBmp != null) {
-                                {
+                            selected = isSelected,
+                            onClick = {
+                                selectedTopicId = topic.id
+                                selectedSubId = topic.subcategories.firstOrNull()?.id ?: ""
+                            },
+                            label = { Text(topic.title, fontSize = 13.sp) },
+                            leadingIcon = {
+                                if (topicBmp != null) {
                                     Image(
-                                        bitmap = subBmp,
+                                        bitmap = topicBmp,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .size(18.dp)
                                             .clip(CircleShape)
                                     )
+                                } else {
+                                    Icon(
+                                        imageVector = topic.iconType.toImageVector(),
+                                        contentDescription = null,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else topic.iconType.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                            } else null
+                            }
                         )
                     }
                 }
-            }
 
+                // Компактная лента подкатегорий
+                if (currentTopic != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        currentTopic.subcategories.forEach { sub ->
+                            val subBmp = remember(sub.imageFileName) {
+                                LocalMediaStorage.loadImageBitmap(context, sub.imageFileName)
+                            }
+                            FilterChip(
+                                selected = sub.id == currentSub?.id,
+                                onClick = { selectedSubId = sub.id },
+                                label = { Text("${sub.name} · ${sub.notes.size}", fontSize = 12.sp) },
+                                leadingIcon = if (subBmp != null) {
+                                    {
+                                        Image(
+                                            bitmap = subBmp,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                } else null
+                            )
+                        }
+                        IconButton(
+                            onClick = { showAddSubDialog = true },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.AddCircleOutline, contentDescription = "Добавить подкатегорию", modifier = Modifier.size(20.dp))
+                        }
+                        if (currentSub != null) {
+                            IconButton(
+                                onClick = { editingSub = currentSub },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "Переименовать подкатегорию", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(
+                                onClick = { subToDelete = currentSub },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить подкатегорию", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        },
+        bottomBar = {
             if (currentTopic != null && currentSub != null) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                Surface(
+                    tonalElevation = 3.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
                 ) {
                     Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OutlinedTextField(
-                            value = noteText,
-                            onValueChange = { noteText = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                Text("Например: заменить фильтр, приложить фото детали или схему...")
-                            },
-                            label = { Text("Новая заметка") },
-                            minLines = 2,
-                            maxLines = 4
-                        )
-
-                        // Панель инструментов заметки: Напоминание, Фото, QIP-смайлы
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AssistChip(
-                                onClick = { pickDateForNote = true },
-                                label = {
-                                    Text(
-                                        if (draftReminder != null) "🔔 ${formatTimestamp(draftReminder!!)}"
-                                        else "Напомнить"
+                        // Панель QIP-смайлов (первые 10 — самые частые)
+                        if (showQipPanel) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        RoundedCornerShape(10.dp)
                                     )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            )
-
-                            AssistChip(
-                                onClick = { draftPhotoPicker.launch("image/*") },
-                                label = { Text(if (draftNoteImage != null) "Фото выбрано" else "Фото") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            )
-
-                            AssistChip(
-                                onClick = { showQipPanel = !showQipPanel },
-                                label = { Text("😊 QIP") }
-                            )
-
-                            if (draftReminder != null) {
-                                AssistChip(
-                                    onClick = {
-                                        openSystemAlarm(
-                                            context,
-                                            draftReminder,
-                                            noteText.ifBlank { "${currentTopic.title}: ${currentSub.name}" }
-                                        )
-                                    },
-                                    label = { Text("Будильник") },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.AccessAlarm, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    "Частые смайлы (первые 10) и каталог QIP:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                                 )
-                                IconButton(
-                                    onClick = { draftReminder = null },
-                                    modifier = Modifier.size(30.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Убрать напоминание", modifier = Modifier.size(16.dp))
+                                    orderedSmiles.forEach { smile ->
+                                        TextButton(
+                                            onClick = {
+                                                noteText += "${smile.emoji} "
+                                                QipSmilesCatalog.recordUsage(context, smile.emoji)
+                                                smilesRefreshTrigger++
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                            modifier = Modifier.defaultMinSize(minWidth = 38.dp, minHeight = 38.dp)
+                                        ) {
+                                            Text(smile.emoji, fontSize = 22.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        // Панель смайлов в стиле старого QIP
-                        if (showQipPanel) {
+                        // Компактная плашка прикреплённого фото или напоминания в черновике
+                        if (draftNoteImage != null || draftReminder != null) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .background(
-                                        MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                QipSmilesCatalog.items.forEach { smile ->
-                                    TextButton(
-                                        onClick = { noteText += "${smile.emoji} " },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                        modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                                    ) {
-                                        Text(smile.emoji, fontSize = 20.sp)
+                                if (draftNoteImage != null) {
+                                    val draftBmp = remember(draftNoteImage) {
+                                        LocalMediaStorage.loadImageBitmap(context, draftNoteImage)
                                     }
-                                }
-                            }
-                        }
-
-                        // Превью прикреплённого фото
-                        if (draftNoteImage != null) {
-                            val draftBmp = remember(draftNoteImage) {
-                                LocalMediaStorage.loadImageBitmap(context, draftNoteImage)
-                            }
-                            if (draftBmp != null) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Image(
-                                        bitmap = draftBmp,
-                                        contentDescription = "Выбранное фото",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                    )
-                                    TextButton(onClick = {
-                                        LocalMediaStorage.deleteMediaFile(context, draftNoteImage)
-                                        draftNoteImage = null
-                                    }) {
-                                        Text("Убрать фото")
-                                    }
-                                }
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                val clean = noteText.trim()
-                                if (clean.isNotEmpty() || draftNoteImage != null) {
-                                    val newNote = NoteItem(
-                                        id = UUID.randomUUID().toString(),
-                                        text = clean.ifEmpty { "Фото-заметка" },
-                                        createdAt = System.currentTimeMillis(),
-                                        reminderAt = draftReminder,
-                                        imageFileName = draftNoteImage
-                                    )
-                                    val updated = topics.map { t ->
-                                        if (t.id != currentTopic.id) t
-                                        else t.copy(
-                                            subcategories = t.subcategories.map { s ->
-                                                if (s.id != currentSub.id) s
-                                                else s.copy(notes = listOf(newNote) + s.notes)
+                                    if (draftBmp != null) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .background(
+                                                    MaterialTheme.colorScheme.secondaryContainer,
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .padding(4.dp)
+                                        ) {
+                                            Image(
+                                                bitmap = draftBmp,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    LocalMediaStorage.deleteMediaFile(context, draftNoteImage)
+                                                    draftNoteImage = null
+                                                },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = "Убрать фото", modifier = Modifier.size(15.dp))
                                             }
-                                        )
-                                    }
-                                    persist(updated)
-                                    if (newNote.reminderAt != null) {
-                                        val exactOk = scheduleNoteReminder(
-                                            context,
-                                            newNote,
-                                            currentTopic.title,
-                                            currentSub.name
-                                        )
-                                        if (!exactOk) {
-                                            showExactAlarmPrompt = true
                                         }
                                     }
-                                    noteText = ""
-                                    draftReminder = null
-                                    draftNoteImage = null
-                                    showQipPanel = false
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+
+                                if (draftReminder != null) {
+                                    InputChip(
+                                        selected = true,
+                                        onClick = { pickDateForNote = true },
+                                        label = { Text("🔔 ${formatTimestamp(draftReminder!!)}", fontSize = 12.sp) },
+                                        trailingIcon = {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = "Убрать",
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clickable { draftReminder = null }
+                                            )
+                                        }
+                                    )
+                                    AssistChip(
+                                        onClick = {
+                                            openSystemAlarm(
+                                                context,
+                                                draftReminder,
+                                                noteText.ifBlank { "${currentTopic.title}: ${currentSub.name}" }
+                                            )
+                                        },
+                                        label = { Text("Будильник", fontSize = 12.sp) }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Облегчённая нижняя строка ввода (как в мессенджере)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Default.Save, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Сохранить заметку")
+                            IconButton(
+                                onClick = { showQipPanel = !showQipPanel },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Text("😊", fontSize = 22.sp)
+                            }
+
+                            OutlinedTextField(
+                                value = noteText,
+                                onValueChange = { noteText = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = {
+                                    Text(
+                                        "Заметка в «${currentSub.name}»...",
+                                        fontSize = 14.sp
+                                    )
+                                },
+                                shape = RoundedCornerShape(20.dp),
+                                maxLines = 4
+                            )
+
+                            IconButton(
+                                onClick = { draftPhotoPicker.launch("image/*") },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.AttachFile,
+                                    contentDescription = "Прикрепить фото",
+                                    tint = if (draftNoteImage != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { pickDateForNote = true },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.NotificationsNone,
+                                    contentDescription = "Напомнить",
+                                    tint = if (draftReminder != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            FilledIconButton(
+                                onClick = {
+                                    val clean = noteText.trim()
+                                    if (clean.isNotEmpty() || draftNoteImage != null) {
+                                        val newNote = NoteItem(
+                                            id = UUID.randomUUID().toString(),
+                                            text = clean.ifEmpty { "Фото-заметка" },
+                                            createdAt = System.currentTimeMillis(),
+                                            reminderAt = draftReminder,
+                                            imageFileName = draftNoteImage
+                                        )
+                                        val updated = topics.map { t ->
+                                            if (t.id != currentTopic.id) t
+                                            else t.copy(
+                                                subcategories = t.subcategories.map { s ->
+                                                    if (s.id != currentSub.id) s
+                                                    else s.copy(notes = listOf(newNote) + s.notes)
+                                                }
+                                            )
+                                        }
+                                        persist(updated)
+                                        if (newNote.reminderAt != null) {
+                                            val exactOk = scheduleNoteReminder(
+                                                context,
+                                                newNote,
+                                                currentTopic.title,
+                                                currentSub.name
+                                            )
+                                            if (!exactOk) {
+                                                showExactAlarmPrompt = true
+                                            }
+                                        }
+                                        DraftStorage.clearDraft(context, currentSub.id)
+                                        noteText = ""
+                                        draftReminder = null
+                                        draftNoteImage = null
+                                        showQipPanel = false
+                                    }
+                                },
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Добавить в список", modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
-
+            }
+        }
+    ) { padding ->
+        if (currentTopic != null && currentSub != null) {
+            if (sortedNotes.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "В разделе «${currentSub.name}» пока пусто.\nНапишите заметку внизу экрана — текст сохраняется на лету.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp)
+                    )
+                }
+            } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = 12.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(sortedNotes, key = { it.id }) { note ->
@@ -715,21 +853,22 @@ fun TopicNotesScreen(storageFile: File) {
                                 containerColor = if (note.isDone)
                                     MaterialTheme.colorScheme.surfaceContainerLowest
                                 else
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 Box(
                                     modifier = Modifier
-                                        .width(5.dp)
-                                        .heightIn(min = 80.dp)
+                                        .width(4.dp)
+                                        .heightIn(min = 68.dp)
                                         .background(currentTopic.iconType.accent)
                                 )
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.Top,
@@ -740,7 +879,7 @@ fun TopicNotesScreen(storageFile: File) {
                                             onCheckedChange = { checked ->
                                                 updateNoteInState(note.id) { it.copy(isDone = checked) }
                                             },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(24.dp)
                                         )
                                         Text(
                                             text = note.text,
@@ -773,10 +912,13 @@ fun TopicNotesScreen(storageFile: File) {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Text(
                                                 text = formatTimestamp(note.createdAt),
-                                                style = MaterialTheme.typography.bodySmall,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             if (note.reminderAt != null) {
@@ -789,51 +931,51 @@ fun TopicNotesScreen(storageFile: File) {
                                             }
                                         }
 
-                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                                             IconButton(
                                                 onClick = {
                                                     updateNoteInState(note.id) { it.copy(isPinned = !it.isPinned) }
                                                 },
-                                                modifier = Modifier.size(34.dp)
+                                                modifier = Modifier.size(30.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = if (note.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                                                     contentDescription = "Закрепить",
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                             IconButton(
                                                 onClick = {
                                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                     cm.setPrimaryClip(ClipData.newPlainText("Заметка", note.text))
-                                                    Toast.makeText(context, "Текст скопирован", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
                                                 },
-                                                modifier = Modifier.size(34.dp)
+                                                modifier = Modifier.size(30.dp)
                                             ) {
                                                 Icon(
                                                     Icons.Default.ContentCopy,
                                                     contentDescription = "Копировать",
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                             IconButton(
                                                 onClick = { editingNote = note },
-                                                modifier = Modifier.size(34.dp)
+                                                modifier = Modifier.size(30.dp)
                                             ) {
                                                 Icon(
                                                     Icons.Default.Edit,
                                                     contentDescription = "Редактировать",
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                             IconButton(
                                                 onClick = { noteToDelete = note },
-                                                modifier = Modifier.size(34.dp)
+                                                modifier = Modifier.size(30.dp)
                                             ) {
                                                 Icon(
                                                     Icons.Default.DeleteOutline,
                                                     contentDescription = "Удалить",
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                         }
@@ -843,15 +985,20 @@ fun TopicNotesScreen(storageFile: File) {
                         }
                     }
                 }
-            } else {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Создайте тему и подкатегорию для заметок")
-                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Создайте тему и подкатегорию для заметок")
             }
         }
     }
 
-    // Полноэкранный просмотр фото из заметки
+    // Полноэкранный просмотр фото
     if (fullscreenImageName != null) {
         val fullBmp = remember(fullscreenImageName) {
             LocalMediaStorage.loadImageBitmap(context, fullscreenImageName)
