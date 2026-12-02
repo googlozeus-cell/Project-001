@@ -1046,12 +1046,13 @@ fun TopicNotesScreen(
                                 )
                             }
 
-                            FilledIconButton(
+                            PrismGlassIconButton(
+                                icon = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Добавить в список",
                                 onClick = { commitDraftAsNote(false) },
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Добавить в список", modifier = Modifier.size(20.dp))
-                            }
+                                size = 42.dp,
+                                isActive = true
+                            )
                         }
                     }
                 }
