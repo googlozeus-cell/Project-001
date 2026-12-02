@@ -360,6 +360,9 @@ class MainActivity : FragmentActivity() {
             val colorScheme = remember(appPrefs, systemDark) {
                 buildAppColorScheme(appPrefs, systemDark)
             }
+            val appTypography = remember(appPrefs) {
+                buildAppTypography(appPrefs)
+            }
             val baseDensity = LocalDensity.current
             val scaledDensity = remember(baseDensity, appPrefs.fontScale) {
                 Density(
@@ -369,7 +372,9 @@ class MainActivity : FragmentActivity() {
             }
 
             CompositionLocalProvider(LocalDensity provides scaledDensity) {
-                MaterialTheme(colorScheme = colorScheme) {
+                MaterialTheme(
+                    colorScheme = colorScheme, 
+                    typography = appTypography) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             TopicNotesScreen(
