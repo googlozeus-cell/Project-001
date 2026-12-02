@@ -18,7 +18,6 @@ import android.provider.AlarmClock
 import android.provider.Settings
 import android.widget.NumberPicker
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,9 +60,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -328,7 +329,7 @@ fun openSystemAlarm(context: Context, timeMillis: Long?, message: String) {
     }
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val requestNotifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -349,7 +350,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val context = LocalContext.current
+            val activity = context as? FragmentActivity
             var appPrefs by remember { mutableStateOf(AppSettingsStorage.load(context)) }
+            var lockConfig by remember { mutableStateOf(AppLockManager.getConfig(context)) }
+            var isLocked by remember { mutableStateOf(lockConfig.isPinEnabled) }
+            val biometricAvailable = remember { AppLockManager.canUseBiometric(context) }
+
             val systemDark = isSystemInDarkTheme()
             val colorScheme = remember(appPrefs, systemDark) {
                 buildAppColorScheme(appPrefs, systemDark)
@@ -365,14 +371,54 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalDensity provides scaledDensity) {
                 MaterialTheme(colorScheme = colorScheme) {
                     Surface(modifier = Modifier.fillMaxSize()) {
-                        TopicNotesScreen(
-                            storageFile = storageFile,
-                            appPrefs = appPrefs,
-                            onUpdatePrefs = { updated ->
-                                appPrefs = updated
-                                AppSettingsStorage.save(context, updated)
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            TopicNotesScreen(
+                                storageFile = storageFile,
+                                appPrefs = appPrefs,
+                                onUpdatePrefs = { updated ->
+                                    appPrefs = updated
+                                    AppSettingsStorage.save(context, updated)
+                                },
+                                lockConfig = lockConfig,
+                                onLockConfigChanged = {
+                                    lockConfig = AppLockManager.getConfig(context)
+                                    if (!lockConfig.isPinEnabled) {
+                                        isLocked = false
+                                    }
+                                },
+                                onAppBackgrounded = {
+                                    if (lockConfig.isPinEnabled && lockConfig.lockOnBackground) {
+                                        isLocked = true
+                                    }
+                                }
+                            )
+
+                            if (isLocked && lockConfig.isPinEnabled) {
+                                val triggerBiometric: () -> Unit = {
+                                    if (activity != null && lockConfig.isBiometricEnabled && biometricAvailable) {
+                                        AppLockManager.showBiometricPrompt(
+                                            activity = activity,
+                                            onSuccess = { isLocked = false },
+                                            onError = { errMsg ->
+                                                Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+                                    }
+                                }
+
+                                LaunchedEffect(isLocked, lockConfig.isBiometricEnabled) {
+                                    if (isLocked && lockConfig.isBiometricEnabled && biometricAvailable) {
+                                        triggerBiometric()
+                                    }
+                                }
+
+                                LockScreenOverlay(
+                                    allowBiometric = lockConfig.isBiometricEnabled && biometricAvailable,
+                                    onUnlocked = { isLocked = false },
+                                    onRequestBiometric = triggerBiometric
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -412,10 +458,14 @@ fun NoteTextWithKoloboks(
 fun TopicNotesScreen(
     storageFile: File,
     appPrefs: AppPreferences,
-    onUpdatePrefs: (AppPreferences) -> Unit
+    onUpdatePrefs: (AppPreferences) -> Unit,
+    lockConfig: LockConfig,
+    onLockConfigChanged: () -> Unit,
+    onAppBackgrounded: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     var topics by remember { mutableStateOf(loadTopics(storageFile)) }
 
     var selectedTopicId by remember { mutableStateOf(topics.firstOrNull()?.id ?: "") }
@@ -440,6 +490,37 @@ fun TopicNotesScreen(
     }
 
     var showExactAlarmPrompt by remember { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = BackupManager.exportBackupToUri(context, storageFile, uri)
+                res.onSuccess { msg -> BackupManager.showToast(context, msg) }
+                    .onFailure { err -> BackupManager.showToast(context, "Ошибка: ${err.message}") }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = BackupManager.importBackupFromUri(context, storageFile, uri)
+                res.onSuccess { msg ->
+                    val loaded = loadTopics(storageFile)
+                    topics = loaded
+                    selectedTopicId = loaded.firstOrNull()?.id ?: ""
+                    selectedSubId = loaded.firstOrNull()?.subcategories?.firstOrNull()?.id ?: ""
+                    BackupManager.showToast(context, msg)
+                }.onFailure { err ->
+                    BackupManager.showToast(context, "Ошибка: ${err.message}")
+                }
+            }
+        }
+    }
 
     // Функция превращения текущего текста/фото в готовую заметку
     val commitDraftAsNote: (Boolean) -> Unit = { showToast ->
@@ -484,12 +565,14 @@ fun TopicNotesScreen(
         }
     }
 
-    // Автоматически формируем заметку при сворачивании или переключении на другое приложение
+    // При сворачивании приложения: автосохраняем черновик как заметку и включаем блокировку при необходимости
     val latestCommit by rememberUpdatedState(commitDraftAsNote)
+    val latestOnBackgrounded by rememberUpdatedState(onAppBackgrounded)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 latestCommit(false)
+                latestOnBackgrounded()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -587,6 +670,15 @@ fun TopicNotesScreen(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Мои заметки", fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            if (lockConfig.isPinEnabled) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    Icons.Default.Lock,
+                                    contentDescription = "Защита включена",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             if (noteText.isNotEmpty() || draftNoteImage != null) {
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
@@ -621,7 +713,6 @@ fun TopicNotesScreen(
                     }
                 )
 
-                // Вариант представления основных и дополнительных категорий
                 when (appPrefs.layoutMode) {
                     CategoryLayoutMode.CAROUSEL -> {
                         CarouselCategoriesHeader(
@@ -966,7 +1057,6 @@ fun TopicNotesScreen(
                     )
                 }
             } else if (appPrefs.layoutMode == CategoryLayoutMode.TILES) {
-                // Плиточное представление заметок (2 столбца)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier
@@ -1052,7 +1142,6 @@ fun TopicNotesScreen(
                     }
                 }
             } else {
-                // Классический список или функциональная схема с ветками
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1255,7 +1344,16 @@ fun TopicNotesScreen(
             onSave = { updated ->
                 onUpdatePrefs(updated)
                 showSettingsDialog = false
-            }
+            },
+            onExportBackup = {
+                showSettingsDialog = false
+                exportBackupLauncher.launch(BackupManager.defaultBackupFileName())
+            },
+            onImportBackup = {
+                showSettingsDialog = false
+                importBackupLauncher.launch("application/zip")
+            },
+            onLockConfigChanged = onLockConfigChanged
         )
     }
 
