@@ -22,14 +22,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
@@ -40,13 +46,127 @@ enum class ThemeMode(val title: String) {
     DARK("Тёмная")
 }
 
-enum class AccentPalette(val title: String, val primary: Color, val container: Color) {
-    BLUE("Синий", Color(0xFF1565C0), Color(0xFFD1E4FF)),
-    EMERALD("Изумрудный", Color(0xFF2E7D32), Color(0xFFC8E6C9)),
-    AMBER("Янтарный", Color(0xFFEF6C00), Color(0xFFFFE0B2)),
-    PURPLE("Фиолетовый", Color(0xFF6A1B9A), Color(0xFFE1BEE7)),
-    CRIMSON("Бордовый", Color(0xFFC62828), Color(0xFFFFCDD2)),
-    GRAPHITE("Графитовый", Color(0xFF37474F), Color(0xFFCFD8DC))
+enum class AccentPalette(
+    val title: String,
+    val primary: Color,
+    val secondary: Color,
+    val lightBg: Color,
+    val lightSurface: Color,
+    val lightContainer: Color,
+    val darkBg: Color,
+    val darkSurface: Color,
+    val darkContainer: Color
+) {
+    AQUAMARINE(
+        title = "Аквамарин (#85CED1)",
+        primary = Color(0xFF1F7A7E),
+        secondary = Color(0xFF85CED1),
+        lightBg = Color(0xFFF0F9F9),
+        lightSurface = Color(0xFFE1F3F4),
+        lightContainer = Color(0xFFBCE6E8),
+        darkBg = Color(0xFF0C1819),
+        darkSurface = Color(0xFF142729),
+        darkContainer = Color(0xFF1F4E51)
+    ),
+    PRISM_GLASS(
+        title = "Призма (Стекло)",
+        primary = Color(0xFF00897B),
+        secondary = Color(0xFF7E57C2),
+        lightBg = Color(0xFFF3F6FB),
+        lightSurface = Color(0xFFE6ECF7),
+        lightContainer = Color(0xFFD6E4FF),
+        darkBg = Color(0xFF0E121B),
+        darkSurface = Color(0xFF182030),
+        darkContainer = Color(0xFF283552)
+    ),
+    EMERALD(
+        title = "Изумруд",
+        primary = Color(0xFF2E7D32),
+        secondary = Color(0xFF66BB6A),
+        lightBg = Color(0xFFF1F8F2),
+        lightSurface = Color(0xFFE2F1E5),
+        lightContainer = Color(0xFFC8E6C9),
+        darkBg = Color(0xFF0D1910),
+        darkSurface = Color(0xFF16281B),
+        darkContainer = Color(0xFF214A2C)
+    ),
+    AMBER(
+        title = "Янтарь",
+        primary = Color(0xFFD84315),
+        secondary = Color(0xFFFFA726),
+        lightBg = Color(0xFFFFF8F1),
+        lightSurface = Color(0xFFFFEDD9),
+        lightContainer = Color(0xFFFFCC80),
+        darkBg = Color(0xFF1C130C),
+        darkSurface = Color(0xFF2B1D13),
+        darkContainer = Color(0xFF54351E)
+    ),
+    PURPLE(
+        title = "Лаванда",
+        primary = Color(0xFF6A1B9A),
+        secondary = Color(0xFFAB47BC),
+        lightBg = Color(0xFFF8F3FC),
+        lightSurface = Color(0xFFEDE2F7),
+        lightContainer = Color(0xFFE1BEE7),
+        darkBg = Color(0xFF160E1E),
+        darkSurface = Color(0xFF231630),
+        darkContainer = Color(0xFF42275C)
+    ),
+    GRAPHITE(
+        title = "Графит",
+        primary = Color(0xFF37474F),
+        secondary = Color(0xFF78909C),
+        lightBg = Color(0xFFF4F6F8),
+        lightSurface = Color(0xFFE6EAEE),
+        lightContainer = Color(0xFFCFD8DC),
+        darkBg = Color(0xFF101316),
+        darkSurface = Color(0xFF1B2025),
+        darkContainer = Color(0xFF2F3942)
+    )
+}
+
+enum class FontThemeOption(
+    val title: String,
+    val description: String,
+    val family: FontFamily,
+    val letterSpacingSp: Float,
+    val lineHeightMultiplier: Float
+) {
+    STANDARD(
+        title = "Стандартный (Гротеск)",
+        description = "Классический системный шрифт без засечек",
+        family = FontFamily.SansSerif,
+        letterSpacingSp = 0.0f,
+        lineHeightMultiplier = 1.2f
+    ),
+    READABLE_UX(
+        title = "Лёгкое чтение (UX-стандарт)",
+        description = "Увеличенные интервалы между буквами и строками, снижает усталость глаз",
+        family = FontFamily.SansSerif,
+        letterSpacingSp = 0.65f,
+        lineHeightMultiplier = 1.38f
+    ),
+    BOOK_SERIF(
+        title = "Книжный (С засечками)",
+        description = "Спокойный шрифт для длинных текстовых записей",
+        family = FontFamily.Serif,
+        letterSpacingSp = 0.25f,
+        lineHeightMultiplier = 1.32f
+    ),
+    TECHNICAL_MONO(
+        title = "Технический (Моноширинный)",
+        description = "Чёткое разделение цифр, кодов и списков ТО",
+        family = FontFamily.Monospace,
+        letterSpacingSp = 0.15f,
+        lineHeightMultiplier = 1.28f
+    ),
+    LOW_VISION_CLEAR(
+        title = "Для слабовидящих (Широкий)",
+        description = "Максимальный трекинг и межстрочный интервал против слипания букв",
+        family = FontFamily.SansSerif,
+        letterSpacingSp = 1.15f,
+        lineHeightMultiplier = 1.48f
+    )
 }
 
 enum class CategoryLayoutMode(val title: String, val subtitle: String) {
@@ -65,15 +185,16 @@ enum class FontScaleOption(val title: String, val scale: Float) {
 
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentPalette: AccentPalette = AccentPalette.BLUE,
+    val accentPalette: AccentPalette = AccentPalette.AQUAMARINE,
     val layoutMode: CategoryLayoutMode = CategoryLayoutMode.CLASSIC,
     val fontScale: FontScaleOption = FontScaleOption.NORMAL,
+    val fontTheme: FontThemeOption = FontThemeOption.READABLE_UX,
     val visuallyImpairedMode: Boolean = false
 )
 
 object AppSettingsStorage {
     private const val PREFS_NAME = "topic_notes_ui_settings"
-    private const val KEY_JSON = "settings_v1"
+    private const val KEY_JSON = "settings_v2"
 
     fun load(context: Context): AppPreferences {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -84,11 +205,13 @@ object AppSettingsStorage {
                 themeMode = runCatching { ThemeMode.valueOf(obj.optString("themeMode")) }
                     .getOrDefault(ThemeMode.SYSTEM),
                 accentPalette = runCatching { AccentPalette.valueOf(obj.optString("accentPalette")) }
-                    .getOrDefault(AccentPalette.BLUE),
+                    .getOrDefault(AccentPalette.AQUAMARINE),
                 layoutMode = runCatching { CategoryLayoutMode.valueOf(obj.optString("layoutMode")) }
                     .getOrDefault(CategoryLayoutMode.CLASSIC),
                 fontScale = runCatching { FontScaleOption.valueOf(obj.optString("fontScale")) }
                     .getOrDefault(FontScaleOption.NORMAL),
+                fontTheme = runCatching { FontThemeOption.valueOf(obj.optString("fontTheme")) }
+                    .getOrDefault(FontThemeOption.READABLE_UX),
                 visuallyImpairedMode = obj.optBoolean("visuallyImpairedMode", false)
             )
         } catch (_: Exception) {
@@ -102,6 +225,7 @@ object AppSettingsStorage {
             put("accentPalette", prefs.accentPalette.name)
             put("layoutMode", prefs.layoutMode.name)
             put("fontScale", prefs.fontScale.name)
+            put("fontTheme", prefs.fontTheme.name)
             put("visuallyImpairedMode", prefs.visuallyImpairedMode)
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -109,6 +233,36 @@ object AppSettingsStorage {
             .putString(KEY_JSON, obj.toString())
             .apply()
     }
+}
+
+fun buildAppTypography(prefs: AppPreferences): Typography {
+    val activeFont = if (prefs.visuallyImpairedMode && prefs.fontTheme == FontThemeOption.STANDARD) {
+        FontThemeOption.LOW_VISION_CLEAR
+    } else {
+        prefs.fontTheme
+    }
+    val weightBoost = if (prefs.visuallyImpairedMode) FontWeight.SemiBold else FontWeight.Normal
+
+    fun style(sizeSp: Float, baseWeight: FontWeight = weightBoost): TextStyle = TextStyle(
+        fontFamily = activeFont.family,
+        fontWeight = baseWeight,
+        fontSize = sizeSp.sp,
+        lineHeight = (sizeSp * activeFont.lineHeightMultiplier).sp,
+        letterSpacing = activeFont.letterSpacingSp.sp
+    )
+
+    return Typography(
+        headlineMedium = style(24f, FontWeight.Bold),
+        headlineSmall = style(20f, FontWeight.Bold),
+        titleLarge = style(19f, FontWeight.Bold),
+        titleMedium = style(16f, FontWeight.SemiBold),
+        bodyLarge = style(16f, weightBoost),
+        bodyMedium = style(14f, weightBoost),
+        bodySmall = style(12.5f, weightBoost),
+        labelLarge = style(14f, FontWeight.SemiBold),
+        labelMedium = style(12f, FontWeight.Medium),
+        labelSmall = style(11f, FontWeight.Medium)
+    )
 }
 
 fun buildAppColorScheme(prefs: AppPreferences, isSystemDark: Boolean): ColorScheme {
@@ -125,55 +279,142 @@ fun buildAppColorScheme(prefs: AppPreferences, isSystemDark: Boolean): ColorSche
                 onPrimary = Color.Black,
                 primaryContainer = Color(0xFF332E00),
                 onPrimaryContainer = Color(0xFFFFEA00),
-                secondary = Color(0xFF00E5FF),
+                secondary = Color(0xFF85CED1),
                 onSecondary = Color.Black,
+                secondaryContainer = Color(0xFF19383A),
+                onSecondaryContainer = Color(0xFF85CED1),
                 background = Color.Black,
                 onBackground = Color.White,
                 surface = Color.Black,
                 onSurface = Color.White,
                 surfaceContainerLow = Color(0xFF121212),
                 surfaceContainerLowest = Color(0xFF0A0A0A),
-                surfaceContainerHighest = Color(0xFF1E1E1E),
+                surfaceContainerHighest = Color(0xFF1F1F1F),
                 outline = Color(0xFFFFEA00),
                 outlineVariant = Color.White
             )
         } else {
+            // Тёплый антибликовый кремовый фон (#FFFDF5) и угольно-чёрный текст (#0D0D0D) — контраст > 18:1
             lightColorScheme(
-                primary = Color.Black,
+                primary = Color(0xFF0D0D0D),
                 onPrimary = Color(0xFFFFEA00),
-                primaryContainer = Color(0xFFFFF59D),
-                onPrimaryContainer = Color.Black,
-                secondary = Color(0xFF0D47A1),
+                primaryContainer = Color(0xFFFFF176),
+                onPrimaryContainer = Color(0xFF0D0D0D),
+                secondary = Color(0xFF005B60),
                 onSecondary = Color.White,
-                background = Color.White,
-                onBackground = Color.Black,
-                surface = Color.White,
-                onSurface = Color.Black,
-                surfaceContainerLow = Color(0xFFF5F5F5),
-                surfaceContainerLowest = Color(0xFFEEEEEE),
-                surfaceContainerHighest = Color(0xFFE0E0E0),
-                outline = Color.Black,
-                outlineVariant = Color.Black
+                secondaryContainer = Color(0xFFBCE6E8),
+                onSecondaryContainer = Color(0xFF0D0D0D),
+                background = Color(0xFFFFFDF5),
+                onBackground = Color(0xFF0D0D0D),
+                surface = Color(0xFFFFFDF5),
+                onSurface = Color(0xFF0D0D0D),
+                surfaceContainerLow = Color(0xFFF4EFE0),
+                surfaceContainerLowest = Color(0xFFEBE4D0),
+                surfaceContainerHighest = Color(0xFFE0D7BE),
+                outline = Color(0xFF0D0D0D),
+                outlineVariant = Color(0xFF0D0D0D)
             )
         }
     }
 
-    val accent = prefs.accentPalette
+    val pal = prefs.accentPalette
     return if (useDark) {
         darkColorScheme(
-            primary = accent.container,
-            onPrimary = Color(0xFF101418),
-            primaryContainer = accent.primary,
+            primary = pal.secondary,
+            onPrimary = Color(0xFF081416),
+            primaryContainer = pal.darkContainer,
             onPrimaryContainer = Color.White,
-            secondaryContainer = accent.primary.copy(alpha = 0.35f)
+            secondary = pal.secondary,
+            secondaryContainer = pal.darkContainer.copy(alpha = 0.85f),
+            onSecondaryContainer = Color.White,
+            background = pal.darkBg,
+            onBackground = Color(0xFFEAF4F5),
+            surface = pal.darkBg,
+            onSurface = Color(0xFFEAF4F5),
+            surfaceContainerLow = pal.darkSurface,
+            surfaceContainerLowest = pal.darkBg,
+            surfaceContainerHighest = pal.darkContainer
         )
     } else {
         lightColorScheme(
-            primary = accent.primary,
+            primary = pal.primary,
             onPrimary = Color.White,
-            primaryContainer = accent.container,
-            onPrimaryContainer = Color(0xFF101418),
-            secondaryContainer = accent.container.copy(alpha = 0.7f)
+            primaryContainer = pal.lightContainer,
+            onPrimaryContainer = Color(0xFF0D1F22),
+            secondary = pal.secondary,
+            secondaryContainer = pal.lightSurface,
+            onSecondaryContainer = Color(0xFF0D1F22),
+            background = pal.lightBg,
+            onBackground = Color(0xFF102022),
+            surface = pal.lightBg,
+            onSurface = Color(0xFF102022),
+            surfaceContainerLow = pal.lightSurface,
+            surfaceContainerLowest = Color.White,
+            surfaceContainerHighest = pal.lightContainer
+        )
+    }
+}
+
+/**
+ * Глянцевая кнопка в стиле Liquid Prism Glass (по мотивам приложенного референса)
+ */
+@Composable
+fun PrismGlassIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    isActive: Boolean = false
+) {
+    val prismBrush = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF00C896),
+            Color(0xFF85CED1),
+            Color(0xFF5C6BC0),
+            Color(0xFFD81B60)
+        ),
+        start = Offset(0f, 0f),
+        end = Offset(110f, 110f)
+    )
+    val glassHighlight = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.55f),
+            Color.Transparent
+        )
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .shadow(elevation = if (isActive) 6.dp else 3.dp, shape = CircleShape)
+            .clip(CircleShape)
+            .background(if (isActive) prismBrush else Brush.linearGradient(
+                listOf(
+                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ))
+            .border(
+                width = 1.2.dp,
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.75f), Color(0xFF85CED1).copy(alpha = 0.5f))
+                ),
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(glassHighlight)
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (isActive) Color.White else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(size * 0.52f)
         )
     }
 }
@@ -532,10 +773,12 @@ fun SettingsDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
+                                val nextVi = !draftPrefs.visuallyImpairedMode
                                 draftPrefs = draftPrefs.copy(
-                                    visuallyImpairedMode = !draftPrefs.visuallyImpairedMode,
-                                    fontScale = if (!draftPrefs.visuallyImpairedMode && draftPrefs.fontScale == FontScaleOption.NORMAL)
-                                        FontScaleOption.LARGE else draftPrefs.fontScale
+                                    visuallyImpairedMode = nextVi,
+                                    fontScale = if (nextVi && draftPrefs.fontScale == FontScaleOption.NORMAL)
+                                        FontScaleOption.LARGE else draftPrefs.fontScale,
+                                    fontTheme = if (nextVi) FontThemeOption.LOW_VISION_CLEAR else draftPrefs.fontTheme
                                 )
                             }
                             .padding(12.dp),
@@ -545,7 +788,7 @@ fun SettingsDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Версия для слабовидящих", fontWeight = FontWeight.Bold)
                             Text(
-                                "Максимальный контраст, чёткие контуры и крупные элементы",
+                                "Контраст AAA (кремовый/чёрный или чёрно-жёлтый), широкий шрифт и контуры",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -555,10 +798,125 @@ fun SettingsDialog(
                                 draftPrefs = draftPrefs.copy(
                                     visuallyImpairedMode = checked,
                                     fontScale = if (checked && draftPrefs.fontScale == FontScaleOption.NORMAL)
-                                        FontScaleOption.LARGE else draftPrefs.fontScale
+                                        FontScaleOption.LARGE else draftPrefs.fontScale,
+                                    fontTheme = if (checked) FontThemeOption.LOW_VISION_CLEAR else draftPrefs.fontTheme
                                 )
                             }
                         )
+                    }
+                }
+
+                // Темы шрифтов (по исследованиям читаемости)
+                Text("Стиль шрифта и интервалы", fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FontThemeOption.entries.forEach { fTheme ->
+                        val selected = draftPrefs.fontTheme == fTheme
+                        Surface(
+                            onClick = { draftPrefs = draftPrefs.copy(fontTheme = fTheme) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = { draftPrefs = draftPrefs.copy(fontTheme = fTheme) }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = fTheme.title,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = fTheme.family,
+                                        letterSpacing = fTheme.letterSpacingSp.sp
+                                    )
+                                    Text(fTheme.description, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Размер шрифта
+                Text("Масштаб шрифта", fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FontScaleOption.entries.forEach { opt ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { draftPrefs = draftPrefs.copy(fontScale = opt) }
+                        ) {
+                            RadioButton(
+                                selected = draftPrefs.fontScale == opt,
+                                onClick = { draftPrefs = draftPrefs.copy(fontScale = opt) }
+                            )
+                            Text(opt.title)
+                        }
+                    }
+                }
+
+                // Тема оформления
+                Text("Режим светлой / тёмной темы", fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ThemeMode.entries.forEach { tMode ->
+                        FilterChip(
+                            selected = draftPrefs.themeMode == tMode,
+                            onClick = { draftPrefs = draftPrefs.copy(themeMode = tMode) },
+                            label = { Text(tMode.title, fontSize = 12.sp) }
+                        )
+                    }
+                }
+
+                // Цветовая палитра всего интерфейса
+                if (!draftPrefs.visuallyImpairedMode) {
+                    Text("Цветовая тема интерфейса", fontWeight = FontWeight.Bold)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AccentPalette.entries.forEach { pal ->
+                            val isChosen = draftPrefs.accentPalette == pal
+                            Surface(
+                                onClick = { draftPrefs = draftPrefs.copy(accentPalette = pal) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(
+                                    width = if (isChosen) 2.dp else 1.dp,
+                                    color = if (isChosen) pal.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                color = if (isChosen) pal.lightContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.linearGradient(listOf(pal.primary, pal.secondary))
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isChosen) {
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    Text(pal.title, fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -591,79 +949,6 @@ fun SettingsDialog(
                                     Text(mode.subtitle, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                        }
-                    }
-                }
-
-                // Тема оформления
-                Text("Тема оформления", fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ThemeMode.entries.forEach { tMode ->
-                        FilterChip(
-                            selected = draftPrefs.themeMode == tMode,
-                            onClick = { draftPrefs = draftPrefs.copy(themeMode = tMode) },
-                            label = { Text(tMode.title, fontSize = 12.sp) }
-                        )
-                    }
-                }
-
-                // Акцентный цвет
-                if (!draftPrefs.visuallyImpairedMode) {
-                    Text("Цветовая схема", fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AccentPalette.entries.forEach { pal ->
-                            val isChosen = draftPrefs.accentPalette == pal
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.clickable {
-                                    draftPrefs = draftPrefs.copy(accentPalette = pal)
-                                }
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(pal.primary)
-                                        .border(
-                                            width = if (isChosen) 3.dp else 1.dp,
-                                            color = if (isChosen) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                            shape = CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isChosen) {
-                                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                Text(pal.title, fontSize = 10.sp)
-                            }
-                        }
-                    }
-                }
-
-                // Размер шрифта
-                Text("Размер шрифта", fontWeight = FontWeight.Bold)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FontScaleOption.entries.forEach { opt ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { draftPrefs = draftPrefs.copy(fontScale = opt) }
-                        ) {
-                            RadioButton(
-                                selected = draftPrefs.fontScale == opt,
-                                onClick = { draftPrefs = draftPrefs.copy(fontScale = opt) }
-                            )
-                            Text(opt.title)
                         }
                     }
                 }
