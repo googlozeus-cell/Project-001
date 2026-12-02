@@ -709,11 +709,23 @@ fun TopicNotesScreen(
                                 Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить тему", modifier = Modifier.size(20.dp))
                             }
                         }
-                        IconButton(onClick = { showAddTopicDialog = true }) {
-                            Icon(Icons.Default.CreateNewFolder, contentDescription = "Новая тема", modifier = Modifier.size(22.dp))
-                        }
-                        IconButton(onClick = { showSettingsDialog = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Настройки", modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(4.dp))
+                        PrismGlassIconButton(
+                            icon = Icons.Default.CreateNewFolder,
+                            contentDescription = "Новая тема",
+                            onClick = { showAddTopicDialog = true },
+                            size = 36.dp
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        PrismGlassIconButton(
+                            icon = Icons.Default.Settings,
+                            contentDescription = "Настройки",
+                            onClick = { showSettingsDialog = true },
+                            size = 36.dp,
+                            isActive = true
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
                         }
                     }
                 )
