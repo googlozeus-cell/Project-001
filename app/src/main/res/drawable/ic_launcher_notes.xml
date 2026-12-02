@@ -1,25 +1,52 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Тень под объёмным значком -->
     <path
-        android:fillColor="#1E88E5"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#260A192F"
+        android:pathData="M34,30 C34,26.7 36.7,24 40,24 L68,24 C71.3,24 74,26.7 74,30 L74,78 C74,81.3 71.3,84 68,84 L40,84 C36.7,84 34,81.3 34,78 Z" />
+
+    <!-- Основной стеклянный лист с призматическим градиентом (#85CED1 -> изумруд -> сиренево-розовый) -->
+    <path android:pathData="M32,27 C32,23.7 34.7,21 38,21 L66,21 C69.3,21 72,23.7 72,27 L72,75 C72,78.3 69.3,81 66,81 L38,81 C34.7,81 32,78.3 32,75 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="32"
+                android:startY="21"
+                android:endX="72"
+                android:endY="81"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00C896" />
+                <item android:offset="0.45" android:color="#FF85CED1" />
+                <item android:offset="0.78" android:color="#FF5C6BC0" />
+                <item android:offset="1.0" android:color="#FFD81B60" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Внутренняя светлая стеклянная рамка -->
     <path
-        android:fillColor="#1565C0"
-        android:pathData="M28,22h52a6,6 0 0,1 6,6v56a6,6 0 0,1 -6,6h-52a6,6 0 0,1 -6,-6v-56a6,6 0 0,1 6,-6z" />
+        android:strokeWidth="1.6"
+        android:strokeColor="#B3FFFFFF"
+        android:fillColor="#00000000"
+        android:pathData="M33.2,27.5 C33.2,24.6 35.6,22.2 38.5,22.2 L65.5,22.2 C68.4,22.2 70.8,24.6 70.8,27.5 L70.8,74.5 C70.8,77.4 68.4,79.8 65.5,79.8 L38.5,79.8 C35.6,79.8 33.2,77.4 33.2,74.5 Z" />
+
+    <!-- Верхний глянцевый блик -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,20h48a6,6 0 0,1 6,6v54a6,6 0 0,1 -6,6h-48a6,6 0 0,1 -6,-6v-54a6,6 0 0,1 6,-6z" />
+        android:fillColor="#66FFFFFF"
+        android:pathData="M36,24 L68,24 C69.5,24 70,25 70,26.5 L70,35 C56,31 44,33 34,37 L34,26.5 C34,25 34.5,24 36,24 Z" />
+
+    <!-- Строки заметок внутри -->
     <path
-        android:fillColor="#FB8C00"
-        android:pathData="M30,20h48a6,6 0 0,1 6,6v10h-60v-10a6,6 0 0,1 6,-6z" />
+        android:fillColor="#F2FFFFFF"
+        android:pathData="M40,42 L64,42 C65.1,42 66,42.9 66,44 C66,45.1 65.1,46 64,46 L40,46 C38.9,46 38,45.1 38,44 C38,42.9 38.9,42 40,42 Z" />
     <path
-        android:fillColor="#1E88E5"
-        android:pathData="M34,46h40v4h-40zM34,56h32v4h-32zM34,66h24v4h-24z" />
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M40,52 L60,52 C61.1,52 62,52.9 62,54 C62,55.1 61.1,56 60,56 L40,56 C38.9,56 38,55.1 38,54 C38,52.9 38.9,52 40,52 Z" />
     <path
-        android:fillColor="#43A047"
-        android:pathData="M66,68l5,5l11,-11l3,3l-14,14l-8,-8z" />
+        android:fillColor="#D9FFFFFF"
+        android:pathData="M40,62 L54,62 C55.1,62 56,62.9 56,64 C56,65.1 55.1,66 54,66 L40,66 C38.9,66 38,65.1 38,64 C38,62.9 38.9,62 40,62 Z" />
 </vector>
