@@ -726,8 +726,6 @@ fun TopicNotesScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                        }
-                    }
                 )
 
                 when (appPrefs.layoutMode) {
