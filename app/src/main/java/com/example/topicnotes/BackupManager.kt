@@ -32,25 +32,45 @@ object BackupManager {
         storageFile: File,
         targetUri: Uri
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val outStream = context.contentResolver.openOutputStream(targetUri)
-                ?: error("Не удалось открыть файл для записи")
+        try {
+            val outStream = try {
+                context.contentResolver.openOutputStream(targetUri, "wt")
+                    ?: context.contentResolver.openOutputStream(targetUri)
+            } catch (_: Throwable) {
+                context.contentResolver.openOutputStream(targetUri)
+            } ?: error("Системный провайдер не предоставил доступ на запись в файл")
 
+            var exportedPhotos = 0
             ZipOutputStream(BufferedOutputStream(outStream)).use { zipOut ->
-                if (storageFile.exists()) {
+                if (storageFile.exists() && storageFile.isFile) {
                     zipEntryFromFile(zipOut, storageFile, JSON_ENTRY_NAME)
+                } else {
+                    zipOut.putNextEntry(ZipEntry(JSON_ENTRY_NAME))
+                    zipOut.write("[]".toByteArray(Charsets.UTF_8))
+                    zipOut.closeEntry()
                 }
 
                 val mediaDir = File(context.filesDir, MEDIA_DIR_NAME)
                 if (mediaDir.exists() && mediaDir.isDirectory) {
+                    val addedNames = mutableSetOf<String>()
                     mediaDir.listFiles()?.forEach { file ->
-                        if (file.isFile) {
+                        if (file.isFile && file.length() > 0 && addedNames.add(file.name)) {
                             zipEntryFromFile(zipOut, file, "$MEDIA_PREFIX${file.name}")
+                            exportedPhotos++
                         }
                     }
                 }
+                zipOut.finish()
             }
-            "Резервная копия успешно сохранена"
+            Result.success("Резервная копия сохранена (фото: $exportedPhotos)")
+        } catch (t: Throwable) {
+            CrashHandler.recordNonFatal(
+                context,
+                AppErrorCode.BACKUP_EXPORT,
+                "Экспорт ZIP в URI: $targetUri",
+                t
+            )
+            Result.failure(t)
         }
     }
 
@@ -59,14 +79,13 @@ object BackupManager {
         storageFile: File,
         sourceUri: Uri
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        val tempDir = File(context.cacheDir, "backup_restore_tmp")
+        try {
             val inStream = context.contentResolver.openInputStream(sourceUri)
-                ?: error("Не удалось прочитать выбранный архив")
+                ?: error("Не удалось открыть выбранный архив для чтения")
 
-            val tempDir = File(context.cacheDir, "backup_restore_tmp").apply {
-                deleteRecursively()
-                mkdirs()
-            }
+            tempDir.deleteRecursively()
+            tempDir.mkdirs()
 
             var hasJson = false
             ZipInputStream(BufferedInputStream(inStream)).use { zipIn ->
@@ -91,8 +110,7 @@ object BackupManager {
             }
 
             if (!hasJson) {
-                tempDir.deleteRecursively()
-                error("В архиве не найден файл данных $JSON_ENTRY_NAME")
+                error("В выбранном архиве отсутствует файл данных $JSON_ENTRY_NAME")
             }
 
             val restoredJson = File(tempDir, JSON_ENTRY_NAME)
@@ -104,16 +122,27 @@ object BackupManager {
                 mkdirs()
             }
             val extractedMediaDir = File(tempDir, "media")
+            var restoredPhotos = 0
             if (extractedMediaDir.exists() && extractedMediaDir.isDirectory) {
                 extractedMediaDir.listFiles()?.forEach { imgFile ->
                     if (imgFile.isFile) {
                         imgFile.copyTo(File(mediaDir, imgFile.name), overwrite = true)
+                        restoredPhotos++
                     }
                 }
             }
 
+            Result.success("Данные и фото ($restoredPhotos шт.) успешно восстановлены")
+        } catch (t: Throwable) {
+            CrashHandler.recordNonFatal(
+                context,
+                AppErrorCode.BACKUP_IMPORT,
+                "Импорт ZIP из URI: $sourceUri",
+                t
+            )
+            Result.failure(t)
+        } finally {
             tempDir.deleteRecursively()
-            "Данные и фото восстановлены из резервной копии"
         }
     }
 
