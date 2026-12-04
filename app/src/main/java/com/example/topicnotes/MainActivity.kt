@@ -385,12 +385,6 @@ class MainActivity : FragmentActivity() {
 
         val storageFile = File(filesDir, "notes_topics_v1.json")
 
-        }
-
-        val storageFile = File(filesDir, "notes_topics_v1.json")
-
-                    }
-                                }
 
                                         setContent {
             val context = LocalContext.current
