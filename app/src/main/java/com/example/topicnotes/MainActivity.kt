@@ -401,13 +401,19 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(Unit) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED
-                    ) {
+                    val permPrefs = context.getSharedPreferences("notif_perm_prefs", Context.MODE_PRIVATE)
+                    val alreadyAsked = permPrefs.getBoolean("asked_post_notifications", false)
+                    val granted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted && !alreadyAsked) {
+                        permPrefs.edit().putBoolean("asked_post_notifications", true).apply()
                         requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
             }
+
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
