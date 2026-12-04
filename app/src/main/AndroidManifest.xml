@@ -14,7 +14,7 @@
         android:roundIcon="@drawable/ic_launcher_notes"
         android:label="Мои заметки"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight.NoActionBar">
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <receiver
             android:name=".ReminderReceiver"
