@@ -2202,6 +2202,13 @@ private fun saveTopics(
                 sObj.put("id", s.id)
                 sObj.put("name", s.name)
                 if (s.imageFileName != null) sObj.put("imageFileName", s.imageFileName)
+        
+                val tmpFile = File(file.parentFile, "${file.name}.tmp")
+        tmpFile.writeText(root.toString(), Charsets.UTF_8)
+        if (!tmpFile.renameTo(file)) {
+            tmpFile.copyTo(file, overwrite = true)
+            tmpFile.delete()
+        }
 
                 val notesArr = JSONArray()
                 s.notes.forEach { n ->
