@@ -519,6 +519,156 @@ class MainActivity : FragmentActivity() {
                                     },
                                     onSendToDeveloper = {
                                         CrashHandler.shareReportWithDeveloper(context, rep)
+                                            override fun onCreate(savedInstanceState: Bundle?) {
+        CrashHandler.install(this)
+        super.onCreate(savedInstanceState)
+        ensureNotificationChannel(this)
+
+        val storageFile = File(filesDir, "notes_topics_v1.json")
+
+        setContent {
+            val context = LocalContext.current
+            val activity = context as? FragmentActivity
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var appPrefs by remember { mutableStateOf(AppSettingsStorage.load(context)) }
+            var lockConfig by remember { mutableStateOf(AppLockManager.getConfig(context)) }
+            var isLocked by remember { mutableStateOf(lockConfig.isPinEnabled) }
+            val biometricAvailable = remember { AppLockManager.canUseBiometric(context) }
+
+            var activeErrorReport by remember {
+                mutableStateOf(CrashHandler.consumePendingCrash(context))
+            }
+            var pendingLogText by remember { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        lockConfig = AppLockManager.getConfig(context)
+                        if (!lockConfig.isPinEnabled) {
+                            isLocked = false
+                        }
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
+            val saveLogLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("text/plain")
+            ) { uri ->
+                val txt = pendingLogText
+                pendingLogText = null
+                if (uri != null && txt != null) {
+                    val ok = CrashHandler.saveReportToUri(context, uri, txt)
+                    Toast.makeText(
+                        context,
+                        if (ok) "Лог ошибки сохранён" else "Не удалось сохранить лог",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            val systemDark = isSystemInDarkTheme()
+            val colorScheme = remember(appPrefs, systemDark) {
+                buildAppColorScheme(appPrefs, systemDark)
+            }
+            val appTypography = remember(appPrefs) {
+                buildAppTypography(appPrefs)
+            }
+            val baseDensity = LocalDensity.current
+            val scaledDensity = remember(baseDensity, appPrefs.fontScale) {
+                Density(
+                    density = baseDensity.density,
+                    fontScale = baseDensity.fontScale * appPrefs.fontScale.scale
+                )
+            }
+
+            CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                MaterialTheme(
+                    colorScheme = colorScheme,
+                    typography = appTypography
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            TopicNotesScreen(
+                                storageFile = storageFile,
+                                appPrefs = appPrefs,
+                                onUpdatePrefs = { updated ->
+                                    appPrefs = updated
+                                    AppSettingsStorage.save(context, updated)
+                                },
+                                lockConfig = lockConfig,
+                                onLockConfigChanged = {
+                                    lockConfig = AppLockManager.getConfig(context)
+                                    if (!lockConfig.isPinEnabled) {
+                                        isLocked = false
+                                    }
+                                },
+                                onAppBackgrounded = {
+                                    lockConfig = AppLockManager.getConfig(context)
+                                    if (lockConfig.isPinEnabled && lockConfig.lockOnBackground) {
+                                        isLocked = true
+                                    }
+                                },
+                                onReportError = { rep ->
+                                    activeErrorReport = rep
+                                }
+                            )
+
+                            if (isLocked && lockConfig.isPinEnabled) {
+                                val triggerBiometric: () -> Unit = {
+                                    if (activity != null && lockConfig.isBiometricEnabled && biometricAvailable) {
+                                        AppLockManager.showBiometricPrompt(
+                                            activity = activity,
+                                            onSuccess = { isLocked = false },
+                                            onError = { errMsg ->
+                                                Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+                                    }
+                                }
+
+                                LockScreenOverlay(
+                                    allowBiometric = lockConfig.isBiometricEnabled && biometricAvailable,
+                                    onUnlocked = { isLocked = false },
+                                    onRequestBiometric = triggerBiometric
+                                )
+                            }
+
+                            if (activeErrorReport != null) {
+                                val rep = activeErrorReport!!
+                                ErrorReportDialog(
+                                    report = rep,
+                                    onDismiss = { activeErrorReport = null },
+                                    onSaveLog = {
+                                        pendingLogText = rep.details
+                                        saveLogLauncher.launch(CrashHandler.defaultLogFileName())
+                                    },
+                                    onSendToDeveloper = {
+                                        CrashHandler.shareReportWithDeveloper(context, rep)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
                                     }
                                 )
                             }
