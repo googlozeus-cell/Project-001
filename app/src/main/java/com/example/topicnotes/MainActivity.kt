@@ -378,24 +378,24 @@ class MainActivity : FragmentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+        override fun onCreate(savedInstanceState: Bundle?) {
         CrashHandler.install(this)
         super.onCreate(savedInstanceState)
         ensureNotificationChannel(this)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        val storageFile = File(filesDir, "notes_topics_v1.json")
+
         }
 
         val storageFile = File(filesDir, "notes_topics_v1.json")
 
-        setContent {
+                    }
+                                }
+
+                                        setContent {
             val context = LocalContext.current
             val activity = context as? FragmentActivity
+            val lifecycleOwner = LocalLifecycleOwner.current
             var appPrefs by remember { mutableStateOf(AppSettingsStorage.load(context)) }
             var lockConfig by remember { mutableStateOf(AppLockManager.getConfig(context)) }
             var isLocked by remember { mutableStateOf(lockConfig.isPinEnabled) }
@@ -405,6 +405,31 @@ class MainActivity : FragmentActivity() {
                 mutableStateOf(CrashHandler.consumePendingCrash(context))
             }
             var pendingLogText by remember { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        lockConfig = AppLockManager.getConfig(context)
+                        if (!lockConfig.isPinEnabled) {
+                            isLocked = false
+                        }
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
 
             val saveLogLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument("text/plain")
@@ -458,6 +483,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                 },
                                 onAppBackgrounded = {
+                                    lockConfig = AppLockManager.getConfig(context)
                                     if (lockConfig.isPinEnabled && lockConfig.lockOnBackground) {
                                         isLocked = true
                                     }
@@ -480,18 +506,13 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
 
-                                LaunchedEffect(isLocked, lockConfig.isBiometricEnabled) {
-                                    if (isLocked && lockConfig.isBiometricEnabled && biometricAvailable) {
-                                        triggerBiometric()
-                                    }
-                                }
-
                                 LockScreenOverlay(
                                     allowBiometric = lockConfig.isBiometricEnabled && biometricAvailable,
                                     onUnlocked = { isLocked = false },
                                     onRequestBiometric = triggerBiometric
                                 )
                             }
+
 
                             if (activeErrorReport != null) {
                                 val rep = activeErrorReport!!
