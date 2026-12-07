@@ -383,6 +383,63 @@ fun openSystemAlarm(context: Context, timeMillis: Long?, message: String) {
 class MainActivity : FragmentActivity() {
     private val requestNotifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
+            private var onExportUriResult: ((Uri?) -> Unit)? = null
+    private var onImportUriResult: ((Uri?) -> Unit)? = null
+    private var onMediaUriResult: ((Uri?) -> Unit)? = null
+
+    private val exportZipLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        onExportUriResult?.invoke(uri)
+        onExportUriResult = null
+    }
+
+    private val importZipLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        onImportUriResult?.invoke(uri)
+        onImportUriResult = null
+    }
+
+    private val pickMediaLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        onMediaUriResult?.invoke(uri)
+        onMediaUriResult = null
+    }
+
+    fun launchExportZip(fileName: String, onResult: (Uri?) -> Unit) {
+        onExportUriResult = onResult
+        runCatching {
+            exportZipLauncher.launch(fileName)
+        }.onFailure {
+            onExportUriResult = null
+            Toast.makeText(this, "Не удалось открыть сохранение архива", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun launchImportZip(mimeType: String, onResult: (Uri?) -> Unit) {
+        onImportUriResult = onResult
+        runCatching {
+            importZipLauncher.launch(mimeType)
+        }.onFailure {
+            onImportUriResult = null
+            Toast.makeText(this, "Не удалось открыть выбор архива", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun launchPickImage(onResult: (Uri?) -> Unit) {
+        onMediaUriResult = onResult
+        runCatching {
+            pickMediaLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }.onFailure {
+            onMediaUriResult = null
+            Toast.makeText(this, "Не удалось открыть галерею", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
