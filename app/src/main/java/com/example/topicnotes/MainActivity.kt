@@ -227,7 +227,7 @@ fun showNoteNotification(
         context,
         notifId,
         openIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAGIMMUTABLE 
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE 
     )
     val builder = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
         .setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -314,7 +314,7 @@ fun scheduleNoteReminder(
         context,
         reqCode,
         intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAGIMMUTABLE 
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE 
     )
 
     val safeTime = if (triggerAt <= System.currentTimeMillis()) {
@@ -349,7 +349,7 @@ fun cancelNoteReminder(context: Context, noteId: String) {
         context,
         noteId.hashCode(),
         intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAGIMMUTABLE 
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE 
     )
     alarmManager.cancel(pendingIntent)
 }
