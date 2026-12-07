@@ -385,17 +385,31 @@ class MainActivity : FragmentActivity() {
 
         val storageFile = File(filesDir, "notes_topics_v1.json")
 
-        setContent {
+                setContent {
             val context = LocalContext.current
             val activity = context as? FragmentActivity
             val lifecycleOwner = LocalLifecycleOwner.current
-            var appPrefs by remember { mutableStateOf(AppSettingsStorage.load(context)) }
-            var lockConfig by remember { mutableStateOf(AppLockManager.getConfig(context)) }
+            var appPrefs by remember {
+                mutableStateOf(
+                    runCatching { AppSettingsStorage.load(context) }
+                        .getOrDefault(AppPreferences())
+                )
+            }
+            var lockConfig by remember {
+                mutableStateOf(
+                    runCatching { AppLockManager.getConfig(context) }
+                        .getOrDefault(LockConfig())
+                )
+            }
             var isLocked by remember { mutableStateOf(lockConfig.isPinEnabled) }
-            val biometricAvailable = remember { AppLockManager.canUseBiometric(context) }
+            val biometricAvailable = remember {
+                runCatching { AppLockManager.canUseBiometric(context) }.getOrDefault(false)
+            }
 
             var activeErrorReport by remember {
-                mutableStateOf(CrashHandler.consumePendingCrash(context))
+                mutableStateOf(
+                    runCatching { CrashHandler.consumePendingCrash(context) }.getOrNull()
+                )
             }
             var pendingLogText by remember { mutableStateOf<String?>(null) }
 
@@ -417,7 +431,8 @@ class MainActivity : FragmentActivity() {
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
-                        lockConfig = AppLockManager.getConfig(context)
+                        lockConfig = runCatching { AppLockManager.getConfig(context) }
+                            .getOrDefault(lockConfig)
                         if (!lockConfig.isPinEnabled) {
                             isLocked = false
                         }
@@ -471,17 +486,19 @@ class MainActivity : FragmentActivity() {
                                 appPrefs = appPrefs,
                                 onUpdatePrefs = { updated ->
                                     appPrefs = updated
-                                    AppSettingsStorage.save(context, updated)
+                                    runCatching { AppSettingsStorage.save(context, updated) }
                                 },
                                 lockConfig = lockConfig,
                                 onLockConfigChanged = {
-                                    lockConfig = AppLockManager.getConfig(context)
+                                    lockConfig = runCatching { AppLockManager.getConfig(context) }
+                                        .getOrDefault(lockConfig)
                                     if (!lockConfig.isPinEnabled) {
                                         isLocked = false
                                     }
                                 },
                                 onAppBackgrounded = {
-                                    lockConfig = AppLockManager.getConfig(context)
+                                    lockConfig = runCatching { AppLockManager.getConfig(context) }
+                                        .getOrDefault(lockConfig)
                                     if (lockConfig.isPinEnabled && lockConfig.lockOnBackground) {
                                         isLocked = true
                                     }
@@ -490,6 +507,7 @@ class MainActivity : FragmentActivity() {
                                     activeErrorReport = rep
                                 }
                             )
+
 
                             if (isLocked && lockConfig.isPinEnabled) {
                                 val triggerBiometric: () -> Unit = {
